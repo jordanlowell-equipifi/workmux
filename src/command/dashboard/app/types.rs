@@ -47,6 +47,8 @@ pub enum AppEvent {
     ),
     /// Result of running the plugin at this index of `App::plugins`
     PluginOutput(usize, Result<super::plugins::PluginOutput, String>),
+    /// Footer message after a plugin row's `on_enter` command finished
+    PluginRowCommand(Result<String, String>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +112,8 @@ impl DashboardTab {
 pub enum MouseRowId {
     Agent(String),
     Worktree(PathBuf),
+    /// Plugin index and row index.
+    Plugin(usize, usize),
 }
 
 #[derive(Debug, Clone)]

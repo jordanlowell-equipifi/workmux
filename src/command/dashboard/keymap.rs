@@ -132,6 +132,15 @@ fn plugin_normal_key(key: KeyEvent) -> Option<Action> {
         KeyCode::Char('q') => Some(Action::Quit),
         KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(Action::Quit),
         KeyCode::Tab => Some(Action::SwitchTab),
+        KeyCode::Char('j') | KeyCode::Down => Some(Action::PluginNext),
+        KeyCode::Char('k') | KeyCode::Up => Some(Action::PluginPrevious),
+        KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            Some(Action::PluginNext)
+        }
+        KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            Some(Action::PluginPrevious)
+        }
+        KeyCode::Enter => Some(Action::RunPluginRow),
         _ => None,
     }
 }
@@ -274,7 +283,13 @@ pub fn help_rows(ctx: Context, exit_key: InputExitKey) -> Vec<(String, &'static 
             (":", "Command palette"),
             ("1-9", "Quick jump"),
         ],
-        Context::PluginNormal => vec![("?", "Show help"), ("q", "Quit"), ("Tab", "Switch view")],
+        Context::PluginNormal => vec![
+            ("?", "Show help"),
+            ("q", "Quit"),
+            ("j/k/C-n/C-p", "Navigate up/down"),
+            ("Enter", "Run row command"),
+            ("Tab", "Switch view"),
+        ],
         Context::DiffNormal => vec![
             ("?", "Show help"),
             ("q/Esc", "Close diff"),
@@ -498,6 +513,25 @@ mod tests {
             action_for_key(Context::Patch, y, InputExitKey::default()),
             Some(Action::StageAndNext)
         );
+    }
+
+    #[test]
+    fn plugin_keys_navigate_rows_and_run_the_selected_one() {
+        let press = |code| {
+            action_for_key(
+                Context::PluginNormal,
+                KeyEvent::new(code, KeyModifiers::NONE),
+                InputExitKey::default(),
+            )
+        };
+        assert_eq!(press(KeyCode::Char('j')), Some(Action::PluginNext));
+        assert_eq!(press(KeyCode::Up), Some(Action::PluginPrevious));
+        assert_eq!(press(KeyCode::Enter), Some(Action::RunPluginRow));
+        assert_eq!(press(KeyCode::Tab), Some(Action::SwitchTab));
+        // No filter, sort, or agent actions on plugin tabs in v1.
+        for c in ['/', 's', 'd', 'i', 'x', 'r', ':'] {
+            assert_eq!(press(KeyCode::Char(c)), None, "{c}");
+        }
     }
 
     #[test]

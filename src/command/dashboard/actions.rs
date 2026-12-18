@@ -81,6 +81,11 @@ pub enum Action {
     ShowBaseBranchPicker,
     AddWorktree,
 
+    // Plugin view
+    PluginNext,
+    PluginPrevious,
+    RunPluginRow,
+
     // Filter mode
     EnterFilterMode,
     AcceptFilter,
@@ -298,6 +303,20 @@ pub fn apply_action(app: &mut App, action: Action) -> bool {
         }
         Action::AddWorktree => {
             app.show_add_worktree();
+            false
+        }
+
+        // Plugin view
+        Action::PluginNext => {
+            app.plugin_step(true);
+            false
+        }
+        Action::PluginPrevious => {
+            app.plugin_step(false);
+            false
+        }
+        Action::RunPluginRow => {
+            app.run_selected_plugin_row();
             false
         }
 

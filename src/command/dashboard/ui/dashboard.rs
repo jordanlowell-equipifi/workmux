@@ -985,6 +985,7 @@ fn render_plugin_footer(f: &mut Frame, app: &App, area: Rect) {
     let dimmed = Style::default().fg(p.dimmed);
     let bold_text = Style::default().fg(p.text).add_modifier(Modifier::BOLD);
     let items = [
+        footer_cmd("Enter", "Run", dimmed, bold_text),
         footer_cmd("Tab", app.tab_label(app.next_tab()), dimmed, bold_text),
         footer_cmd("q", "Quit", dimmed, bold_text),
     ];

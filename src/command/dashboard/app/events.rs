@@ -33,6 +33,10 @@ impl App {
             AppEvent::PluginOutput(index, result) => {
                 self.apply_plugin_output(index, result);
             }
+            AppEvent::PluginRowCommand(result) => {
+                let message = result.unwrap_or_else(|e| format!("Failed: {e}"));
+                self.status_message = Some((message, std::time::Instant::now()));
+            }
             AppEvent::RemoteDiff(ws_id, branch_diff, result) => {
                 super::super::diff_ops::apply_remote_diff(self, &ws_id, branch_diff, result);
             }

@@ -61,6 +61,33 @@ impl PluginState {
         }
     }
 
+    pub fn selected_row(&self) -> Option<&PluginRow> {
+        self.table_state
+            .selected()
+            .and_then(|index| self.rows().get(index))
+    }
+
+    pub fn select(&mut self, index: usize) {
+        if index < self.rows().len() {
+            self.table_state.select(Some(index));
+        }
+    }
+
+    /// Move the cursor one row, wrapping at either end.
+    pub fn step(&mut self, forward: bool) {
+        let count = self.rows().len();
+        if count == 0 {
+            return;
+        }
+        let current = self.table_state.selected().unwrap_or(0);
+        let next = if forward {
+            (current + 1) % count
+        } else {
+            (current + count - 1) % count
+        };
+        self.table_state.select(Some(next));
+    }
+
     fn fetch_due(&self) -> bool {
         self.last_fetch
             .is_none_or(|at| at.elapsed() >= Duration::from_secs(self.config.interval_secs))
@@ -106,6 +133,48 @@ impl App {
         }
     }
 
+    /// Move the cursor of the open plugin tab.
+    pub fn plugin_step(&mut self, forward: bool) {
+        if let DashboardTab::Plugin(index) = self.active_tab {
+            self.plugins[index].step(forward);
+        }
+    }
+
+    /// Run the selected row's `on_enter` in the background from the
+    /// dashboard's worktree, reporting the outcome in the footer.
+    pub fn run_selected_plugin_row(&mut self) {
+        let DashboardTab::Plugin(index) = self.active_tab else {
+            return;
+        };
+        let Some(command) = self.plugins[index]
+            .selected_row()
+            .and_then(|row| row.on_enter.clone())
+        else {
+            return;
+        };
+        // The command comes from plugin output, so the footer shows it as plain text.
+        let label = plain_line(&command);
+        self.status_message = Some((format!("Running {label}"), Instant::now()));
+        let mut cmd = Command::new("sh");
+        // Output is captured so it cannot draw over the dashboard.
+        cmd.arg("-c").arg(&command).stdin(Stdio::null());
+        if let Some(dir) = &self.current_worktree {
+            cmd.current_dir(dir);
+        }
+        let tx = self.event_tx.clone();
+        std::thread::spawn(move || {
+            let result = match cmd.output() {
+                Ok(output) if output.status.success() => Ok(format!("Ran {label}")),
+                Ok(output) => Err(with_stderr_tail(
+                    format!("{label}: {}", status_text(output.status.code())),
+                    &output.stderr,
+                )),
+                Err(e) => Err(format!("{label}: {e}")),
+            };
+            let _ = tx.send(AppEvent::PluginRowCommand(result));
+        });
+    }
+
     pub(super) fn apply_plugin_output(
         &mut self,
         index: usize,
@@ -128,11 +197,7 @@ fn run(command: &str, timeout: Duration) -> Result<PluginOutput, String> {
         .map_err(|e| format!("{e:#}"))?
         .ok_or_else(|| format!("timed out after {timeout:?}"))?;
     if !output.success() {
-        let status = output.status.map_or_else(
-            || "killed by a signal".to_string(),
-            |code| format!("exited with status {code}"),
-        );
-        return Err(with_stderr_tail(status, &output.stderr));
+        return Err(with_stderr_tail(status_text(output.status), &output.stderr));
     }
     parse_output(&output.stdout)
 }
@@ -149,8 +214,15 @@ fn parse_output(stdout: &[u8]) -> Result<PluginOutput, String> {
     Ok(output)
 }
 
+fn status_text(code: Option<i32>) -> String {
+    match code {
+        Some(code) => format!("exited with status {code}"),
+        None => "killed by a signal".to_string(),
+    }
+}
+
 /// Append the last non-empty line of `stderr` to `message`.
-pub(super) fn with_stderr_tail(message: String, stderr: &[u8]) -> String {
+fn with_stderr_tail(message: String, stderr: &[u8]) -> String {
     let stderr = String::from_utf8_lossy(stderr);
     match stderr.lines().map(str::trim).rfind(|line| !line.is_empty()) {
         Some(line) => format!("{message}: {}", plain_line(line)),
@@ -284,6 +356,22 @@ mod tests {
             columns: vec!["A".into()],
             rows: (0..rows).map(|_| row(&["x"], None, None)).collect(),
         }
+    }
+
+    #[test]
+    fn row_cursor_wraps_and_ignores_rows_that_do_not_exist() {
+        let mut plugin = state();
+        plugin.step(true);
+        assert_eq!(plugin.selected_row(), None);
+        plugin.finish_fetch(Ok(output(3)));
+        plugin.step(false);
+        assert_eq!(plugin.table_state.selected(), Some(2));
+        plugin.step(true);
+        assert_eq!(plugin.table_state.selected(), Some(0));
+        plugin.select(7);
+        assert_eq!(plugin.table_state.selected(), Some(0));
+        plugin.select(1);
+        assert_eq!(plugin.selected_row(), Some(&plugin.rows()[1]));
     }
 
     #[test]

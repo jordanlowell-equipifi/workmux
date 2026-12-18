@@ -273,7 +273,12 @@ fn activate_target(app: &mut App, target: MouseTarget) -> bool {
                         return apply_action(app, Action::JumpToSelectedWorktree);
                     }
                 }
-                DashboardTab::Plugin(_) => {}
+                DashboardTab::Plugin(plugin) => {
+                    app.plugins[plugin].select(index);
+                    if double_click {
+                        return apply_action(app, Action::RunPluginRow);
+                    }
+                }
             }
             false
         }
@@ -311,7 +316,10 @@ fn row_id(app: &App, index: usize) -> Option<MouseRowId> {
             .worktrees
             .get(index)
             .map(|worktree| MouseRowId::Worktree(worktree.path.clone())),
-        DashboardTab::Plugin(_) => None,
+        DashboardTab::Plugin(plugin) => app.plugins[plugin]
+            .rows()
+            .get(index)
+            .map(|_| MouseRowId::Plugin(plugin, index)),
     }
 }
 
@@ -367,7 +375,14 @@ fn scroll_target(app: &mut App, target: MouseTarget, down: bool) -> bool {
                         app.select_worktree(index);
                     }
                 }
-                DashboardTab::Plugin(_) => {}
+                DashboardTab::Plugin(plugin) => {
+                    let plugin = &mut app.plugins[plugin];
+                    if let Some(index) =
+                        scrolled_index(plugin.table_state.selected(), plugin.rows().len(), down)
+                    {
+                        plugin.select(index);
+                    }
+                }
             }
             false
         }
@@ -428,7 +443,7 @@ fn dashboard_target_at(app: &App, column: u16, row: u16) -> MouseTarget {
     let count = match app.active_tab {
         DashboardTab::Agents => app.agents.len(),
         DashboardTab::Worktrees => app.worktrees.len(),
-        DashboardTab::Plugin(_) => 0,
+        DashboardTab::Plugin(index) => app.plugins[index].rows().len(),
     };
     dashboard_surface_target(
         area,
@@ -676,6 +691,7 @@ fn worktree_footer_items(app: &App) -> Vec<FooterItem> {
 
 fn plugin_footer_items(app: &App) -> Vec<FooterItem> {
     vec![
+        FooterItem::action("Enter Run", Action::RunPluginRow),
         FooterItem::action(
             format!("Tab {}", app.tab_label(app.next_tab())),
             Action::SwitchTab,
