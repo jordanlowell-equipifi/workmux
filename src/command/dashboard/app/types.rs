@@ -45,6 +45,8 @@ pub enum AppEvent {
         bool,
         Result<crate::remote::agents::CachedDiff, String>,
     ),
+    /// Result of running the plugin at this index of `App::plugins`
+    PluginOutput(usize, Result<super::plugins::PluginOutput, String>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

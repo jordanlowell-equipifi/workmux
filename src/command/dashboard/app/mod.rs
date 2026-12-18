@@ -481,6 +481,8 @@ impl App {
             self.spawn_worktree_fetch();
         }
 
+        self.refresh_active_plugin();
+
         // Clear expired status messages
         if let Some((_, created)) = &self.status_message
             && created.elapsed() >= Duration::from_millis(1500)

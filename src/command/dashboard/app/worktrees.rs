@@ -242,9 +242,13 @@ impl App {
     /// Show `tab`, fetching its data immediately
     pub fn set_active_tab(&mut self, tab: DashboardTab) {
         self.active_tab = tab;
-        if tab == DashboardTab::Worktrees {
-            self.last_worktree_fetch = std::time::Instant::now();
-            self.spawn_worktree_fetch();
+        match tab {
+            DashboardTab::Worktrees => {
+                self.last_worktree_fetch = std::time::Instant::now();
+                self.spawn_worktree_fetch();
+            }
+            DashboardTab::Plugin(index) => self.spawn_plugin_fetch(index),
+            DashboardTab::Agents => {}
         }
     }
 

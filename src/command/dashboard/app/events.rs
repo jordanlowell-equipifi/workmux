@@ -30,6 +30,9 @@ impl App {
                 }
                 self.remote_previews.insert(pane_id, text);
             }
+            AppEvent::PluginOutput(index, result) => {
+                self.apply_plugin_output(index, result);
+            }
             AppEvent::RemoteDiff(ws_id, branch_diff, result) => {
                 super::super::diff_ops::apply_remote_diff(self, &ws_id, branch_diff, result);
             }
