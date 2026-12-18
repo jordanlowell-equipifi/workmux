@@ -1,7 +1,8 @@
 //! Formatting helpers for dashboard UI rendering.
 
+use ansi_to_tui::IntoText;
 use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Cell, Row};
 
 /// Truncate a string to max_len characters, appending ellipsis if truncated.
@@ -380,6 +381,13 @@ pub(crate) fn resource_table_header(
     });
 
     Row::new(header_cells.collect::<Vec<_>>()).height(1)
+}
+
+/// Styled text from ANSI-colored output. When the escapes do not parse, they
+/// are stripped so raw control sequences never reach the terminal.
+pub(crate) fn ansi_text(raw: &str) -> Text<'static> {
+    raw.into_text()
+        .unwrap_or_else(|_| Text::raw(ansi::strip_ansi_escapes(raw)))
 }
 
 /// Bordered panel block with dashboard header styling.

@@ -9,7 +9,7 @@ mod preview;
 mod types;
 mod worktrees;
 
-pub use plugins::PluginState;
+pub use plugins::{PluginOutput, PluginState};
 pub use types::*;
 
 use anyhow::Result;

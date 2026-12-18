@@ -1,6 +1,5 @@
 //! Dashboard view rendering (table, preview, footer).
 
-use ansi_to_tui::IntoText;
 use ratatui::{
     Frame,
     layout::{Constraint, Flex, Layout, Rect},
@@ -19,6 +18,7 @@ use super::super::layout::{
 };
 use super::format;
 use super::format::{format_git_status, format_pr_status, truncate};
+use super::plugin::{render_plugin_preview, render_plugin_table};
 use super::theme::ThemePalette;
 use super::worktree::{render_worktree_preview, render_worktree_table};
 
@@ -95,7 +95,7 @@ pub fn render_dashboard(f: &mut Frame, app: &mut App) {
     match app.active_tab {
         DashboardTab::Agents => render_table(f, app, table_area),
         DashboardTab::Worktrees => render_worktree_table(f, app, table_area),
-        DashboardTab::Plugin(_) => {}
+        DashboardTab::Plugin(index) => render_plugin_table(f, app, table_area, index),
     }
 
     // Preview (only for backends that support it)
@@ -103,7 +103,7 @@ pub fn render_dashboard(f: &mut Frame, app: &mut App) {
         match app.active_tab {
             DashboardTab::Agents => render_preview(f, app, preview),
             DashboardTab::Worktrees => render_worktree_preview(f, app, preview),
-            DashboardTab::Plugin(_) => {}
+            DashboardTab::Plugin(index) => render_plugin_preview(f, app, preview, index),
         }
     }
 
@@ -700,20 +700,9 @@ fn render_preview(f: &mut Frame, app: &mut App, area: Rect) {
             if trimmed.is_empty() {
                 (Text::raw("(empty output)"), 1u16)
             } else {
-                // Parse ANSI escape sequences to get colored text
-                match trimmed.into_text() {
-                    Ok(text) => {
-                        let count = text.lines.len() as u16;
-                        (text, count)
-                    }
-                    Err(_) => {
-                        // Fallback: strip ANSI escapes to prevent raw control
-                        // sequences from corrupting the terminal display
-                        let safe = super::super::ansi::strip_ansi_escapes(trimmed);
-                        let count = safe.lines().count() as u16;
-                        (Text::raw(safe), count)
-                    }
-                }
+                let text = format::ansi_text(trimmed);
+                let count = text.lines.len() as u16;
+                (text, count)
             }
         }
         (None, Some(_)) => (Text::raw("(pane not available)"), 1),
