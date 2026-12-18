@@ -11,6 +11,8 @@ workmux loads settings in order of increasing priority.
 
 Project settings override global settings. When you run workmux from a subdirectory, it walks upward to find the nearest `.workmux.yaml`, allowing nested configs for monorepos. See [Monorepos](/guide/monorepos/#nested-configuration) for details. For hook lists (`post_create`, `pre_merge`, `pre_remove`) and file operation lists (`files.copy`, `files.symlink`, `remote_files.copy`, `remote_files.symlink`), you can use `"<global>"` to include global values alongside project-specific ones. Other settings like `panes` are replaced entirely when defined in the project config.
 
+Settings that run commands or reach other machines are global-only: `agents`, `remotes`, and [`dashboard.plugins`](/guide/dashboard/configuration/#plugin-tabs). In a project `.workmux.yaml` they are ignored with a warning.
+
 ## Personal project settings
 
 To keep a layout or setup command out of a shared repository, map the main checkout to a file in your global config.

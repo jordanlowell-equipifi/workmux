@@ -3,7 +3,7 @@ title: "Configuration"
 description: Customize dashboard commands and layout
 ---
 
-The dashboard can be customized in your `.workmux.yaml`:
+The dashboard can be customized in your `.workmux.yaml` or global config. [Plugin tabs](#plugin-tabs) are the exception: they belong in the global config only.
 
 ```yaml
 dashboard:
@@ -32,6 +32,7 @@ The `commit` and `merge` values are text sent to the agent's pane. Use the `!` p
 | `worktree_columns` | `[number, project, worktree, git, pr, mux, age, agent]`              | Worktree table columns, in display order                                      |
 | `close_on_jump`    | `true`                                                               | Close the dashboard after a jump                                              |
 | `input_exit_key`   | `Esc`                                                                | Key to exit input mode (`Esc` or `Ctrl+<letter>`)                             |
+| `plugins`          | none                                                                 | Extra tabs filled by a shell command (global only)                            |
 
 ## Input mode exit key
 
@@ -121,6 +122,66 @@ The list sets display order; omitted columns are hidden and duplicates are ignor
 A trailing `agent`, `pr_title`, or `pr_issues` fills the remaining width. Elsewhere it sizes to its content, leaving extra space at the right edge. The `pr` column is hidden until a worktree has a pull request or checks, except when it is the only configured column: like the agents table, it stays visible to avoid an empty table. The opt-in PR metadata columns use the same closing-reference and blank-cell behavior as the Agents table.
 
 Hiding `number` does not disable `1`-`9` jumps. Hiding `git` does not disable Git status updates or remove the selected worktree's Git details from the preview.
+
+## Plugin tabs
+
+A plugin adds a dashboard tab filled by a shell command. workmux runs the command, reads JSON from its stdout, and shows the rows in a table with a preview pane, like the Agents and Worktrees tabs.
+
+Plugins are global-only. Define them in `~/.config/workmux/config.yaml`. A plugin runs arbitrary commands, so a `plugins` list in a project `.workmux.yaml` is ignored with a warning.
+
+```yaml
+# ~/.config/workmux/config.yaml
+dashboard:
+  plugins:
+    - name: Linear
+      command: ~/.config/workmux/plugins/linear-issues.sh
+      interval_secs: 60
+      timeout_secs: 15
+```
+
+| Field           | Default  | Description                                                  |
+| --------------- | -------- | ------------------------------------------------------------ |
+| `name`          | required | Tab label, also accepted by `workmux dashboard --tab <name>` |
+| `command`       | required | Command run with `sh -c`                                     |
+| `interval_secs` | `60`     | Seconds between runs while the tab is open                   |
+| `timeout_secs`  | `15`     | Seconds before a run is killed and reported as timed out     |
+
+Plugin tabs follow Worktrees in the order listed, and `Tab` cycles through all of them. A command runs when its tab opens and again every `interval_secs` while the tab stays open. It does not run while another tab is shown. `--tab` matches names case-insensitively.
+
+### Output format
+
+The command prints one JSON object:
+
+```json
+{
+  "columns": ["Title", "Status", "Assignee"],
+  "rows": [
+    {
+      "cells": ["LIN-123: Fix bug", "In Progress", "Sam"],
+      "preview": "Full description text, shown in the preview pane when this row is selected.",
+      "on_enter": "workmux add fix/lin-123"
+    }
+  ]
+}
+```
+
+`columns` names the table columns, and each row's `cells` fill them in order. `preview` is optional text for the preview pane while the row is selected. ANSI colors in it are kept. `on_enter` is an optional shell command run when you press `Enter` on the row or double-click it.
+
+Cells and column names are shown as plain text. If the command exits non-zero, times out, or prints something other than this format, the tab shows the error, with the last line of stderr, in place of the rows.
+
+### Row commands
+
+`on_enter` runs with `sh -c` in the background, from the worktree the dashboard was opened in. Its output is captured, and the footer reports when it finishes or fails. Quote any value from an external source before putting it in `on_enter`, for example with jq's `@sh`.
+
+On a plugin tab, `j`/`k` move the selection, `Enter` runs the row's command, `Tab` moves to the next tab, and `q` quits. Plugin tabs have no filter, sort, or command palette.
+
+### Environment
+
+The command inherits the dashboard's environment. A dashboard opened in a tmux popup gets the tmux server's environment, which may lack variables exported in your shell profile. Set them with `tmux set-environment -g NAME value`, or have the script read them from a file.
+
+### Example: Linear issues
+
+[`linear-issues.sh`](https://github.com/raine/workmux/blob/main/resources/plugins/linear-issues.sh) lists the open Linear issues assigned to you. The preview shows an issue's description, and `Enter` runs `workmux add` with the branch name Linear suggests for it. The script needs `curl`, `jq`, and a Linear personal API key in `LINEAR_API_KEY` or `~/.config/workmux/linear-api-key`.
 
 ## Layout
 
