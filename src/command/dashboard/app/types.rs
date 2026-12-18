@@ -53,15 +53,55 @@ pub struct SweepOutcome {
     pub scheduled: usize,
 }
 
-use clap::ValueEnum;
 use ratatui::layout::Rect;
 
+use crate::config::PluginConfig;
+
 /// Which tab is active in the dashboard
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum DashboardTab {
     #[default]
     Agents,
     Worktrees,
+    /// Index into `App::plugins`.
+    Plugin(usize),
+}
+
+impl DashboardTab {
+    /// Tabs in display and Tab-key order: the built-ins, then each plugin.
+    pub fn all(plugin_count: usize) -> impl Iterator<Item = Self> {
+        [Self::Agents, Self::Worktrees]
+            .into_iter()
+            .chain((0..plugin_count).map(Self::Plugin))
+    }
+
+    /// The tab the Tab key moves to, wrapping back to Agents.
+    pub fn next(self, plugin_count: usize) -> Self {
+        match self {
+            Self::Agents => Self::Worktrees,
+            Self::Worktrees if plugin_count > 0 => Self::Plugin(0),
+            Self::Plugin(index) if index + 1 < plugin_count => Self::Plugin(index + 1),
+            _ => Self::Agents,
+        }
+    }
+
+    /// Resolve a `--tab` name case-insensitively. Built-in names win over a
+    /// plugin of the same name, and the first of duplicate plugins wins.
+    pub fn resolve(name: &str, plugins: &[PluginConfig]) -> Result<Self, String> {
+        let names = || {
+            ["agents", "worktrees"]
+                .into_iter()
+                .chain(plugins.iter().map(|plugin| plugin.name.as_str()))
+        };
+        let wanted = name.to_lowercase();
+        names()
+            .position(|candidate| candidate.to_lowercase() == wanted)
+            .and_then(|index| Self::all(plugins.len()).nth(index))
+            .ok_or_else(|| {
+                let valid: Vec<_> = names().collect();
+                format!("Unknown tab '{name}'. Valid tabs: {}", valid.join(", "))
+            })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -685,5 +725,59 @@ mod removal_tests {
         state.filter_snapshot(&mut snapshot);
         assert_eq!(snapshot.len(), 1);
         assert!(!state.contains(&snapshot[0].path));
+    }
+}
+
+#[cfg(test)]
+mod tab_tests {
+    use super::*;
+
+    fn cycle(plugin_count: usize) -> Vec<DashboardTab> {
+        let mut tab = DashboardTab::Agents;
+        let mut seen = vec![tab];
+        loop {
+            tab = tab.next(plugin_count);
+            if tab == DashboardTab::Agents {
+                return seen;
+            }
+            seen.push(tab);
+        }
+    }
+
+    #[test]
+    fn tab_key_visits_every_plugin_then_wraps() {
+        use DashboardTab::*;
+        assert_eq!(cycle(0), [Agents, Worktrees]);
+        assert_eq!(cycle(1), [Agents, Worktrees, Plugin(0)]);
+        assert_eq!(
+            cycle(3),
+            [Agents, Worktrees, Plugin(0), Plugin(1), Plugin(2)]
+        );
+        for count in 0..4 {
+            assert_eq!(cycle(count), DashboardTab::all(count).collect::<Vec<_>>());
+        }
+    }
+
+    fn plugin(name: &str) -> PluginConfig {
+        PluginConfig {
+            name: name.into(),
+            command: "true".into(),
+            interval_secs: 60,
+            timeout_secs: 15,
+        }
+    }
+
+    #[test]
+    fn tab_names_resolve_case_insensitively() {
+        let plugins = [plugin("Linear"), plugin("agents"), plugin("Linear")];
+        let resolve = |name| DashboardTab::resolve(name, &plugins);
+        assert_eq!(resolve("worktrees"), Ok(DashboardTab::Worktrees));
+        assert_eq!(resolve("AGENTS"), Ok(DashboardTab::Agents));
+        assert_eq!(resolve("linear"), Ok(DashboardTab::Plugin(0)));
+        assert_eq!(
+            resolve("jira"),
+            Err("Unknown tab 'jira'. Valid tabs: agents, worktrees, Linear, agents, Linear".into())
+        );
+        assert!(DashboardTab::resolve("linear", &[]).is_err());
     }
 }

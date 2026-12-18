@@ -22,7 +22,7 @@ use super::format::{format_git_status, format_pr_status, truncate};
 use super::theme::ThemePalette;
 use super::worktree::{render_worktree_preview, render_worktree_table};
 
-/// Render the tab header line showing Agents | Worktrees with active tab highlighted.
+/// Render the tab header line (Agents │ Worktrees │ plugins) with the active tab highlighted.
 fn render_tab_header(f: &mut Frame, app: &App, area: Rect) {
     let active_style = Style::default()
         .fg(app.palette.header)
@@ -31,17 +31,18 @@ fn render_tab_header(f: &mut Frame, app: &App, area: Rect) {
     let pipe_style = Style::default().fg(app.palette.border);
     let rule_style = Style::default().fg(app.palette.border);
 
-    let (agents_style, worktrees_style) = match app.active_tab {
-        DashboardTab::Agents => (active_style, inactive_style),
-        DashboardTab::Worktrees => (inactive_style, active_style),
-    };
-
-    let tabs_spans = vec![
-        Span::raw("  "),
-        Span::styled("Agents", agents_style),
-        Span::styled(" \u{2502} ", pipe_style),
-        Span::styled("Worktrees", worktrees_style),
-    ];
+    let mut tabs_spans = vec![Span::raw("  ")];
+    for (index, tab) in app.tabs().enumerate() {
+        if index > 0 {
+            tabs_spans.push(Span::styled(" \u{2502} ", pipe_style));
+        }
+        let style = if tab == app.active_tab {
+            active_style
+        } else {
+            inactive_style
+        };
+        tabs_spans.push(Span::styled(app.tab_label(tab), style));
+    }
     let rule = Line::from(Span::styled(
         "\u{2500}".repeat(area.width as usize),
         rule_style,
@@ -94,6 +95,7 @@ pub fn render_dashboard(f: &mut Frame, app: &mut App) {
     match app.active_tab {
         DashboardTab::Agents => render_table(f, app, table_area),
         DashboardTab::Worktrees => render_worktree_table(f, app, table_area),
+        DashboardTab::Plugin(_) => {}
     }
 
     // Preview (only for backends that support it)
@@ -101,6 +103,7 @@ pub fn render_dashboard(f: &mut Frame, app: &mut App) {
         match app.active_tab {
             DashboardTab::Agents => render_preview(f, app, preview),
             DashboardTab::Worktrees => render_worktree_preview(f, app, preview),
+            DashboardTab::Plugin(_) => {}
         }
     }
 
@@ -133,6 +136,7 @@ pub fn render_dashboard(f: &mut Frame, app: &mut App) {
                     render_worktree_footer_normal(f, app, footer_area);
                 }
             }
+            DashboardTab::Plugin(_) => render_plugin_footer(f, app, footer_area),
         }
     }
     if remote_tip_drawn {
@@ -964,10 +968,34 @@ fn render_worktree_footer_normal(f: &mut Frame, app: &App, area: Rect) {
             bold_text,
         ));
     }
-    items.push(footer_cmd("Tab", "Agents", dimmed, bold_text));
+    items.push(footer_cmd(
+        "Tab",
+        app.tab_label(app.next_tab()),
+        dimmed,
+        bold_text,
+    ));
     items.push(footer_cmd("q", "Quit", dimmed, bold_text));
 
     render_pinned_footer(f, area, &items, dimmed, bold_text, pipe_style);
+}
+
+/// Plugin tab footer. Mirrors `plugin_footer_items` in mouse.rs.
+fn render_plugin_footer(f: &mut Frame, app: &App, area: Rect) {
+    let p = &app.palette;
+    let dimmed = Style::default().fg(p.dimmed);
+    let bold_text = Style::default().fg(p.text).add_modifier(Modifier::BOLD);
+    let items = [
+        footer_cmd("Tab", app.tab_label(app.next_tab()), dimmed, bold_text),
+        footer_cmd("q", "Quit", dimmed, bold_text),
+    ];
+    render_pinned_footer(
+        f,
+        area,
+        &items,
+        dimmed,
+        bold_text,
+        Style::default().fg(p.border),
+    );
 }
 
 #[cfg(test)]

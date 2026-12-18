@@ -837,9 +837,10 @@ enum Commands {
         #[arg(short = 's', long)]
         session: bool,
 
-        /// Open directly on the specified tab
-        #[arg(long, short = 't', value_enum)]
-        tab: Option<command::dashboard::DashboardTab>,
+        /// Open directly on the specified tab: agents, worktrees, or a
+        /// dashboard plugin's name (case-insensitive)
+        #[arg(long, short = 't')]
+        tab: Option<String>,
     },
 
     /// Manage global configuration

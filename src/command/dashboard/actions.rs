@@ -140,6 +140,7 @@ pub fn apply_action(app: &mut App, action: Action) -> bool {
                         app.should_quit = true;
                     }
                 }
+                DashboardTab::Plugin(_) => app.should_quit = true,
             }
             false
         }
@@ -305,6 +306,7 @@ pub fn apply_action(app: &mut App, action: Action) -> bool {
             match app.active_tab {
                 DashboardTab::Agents => app.filter_active = true,
                 DashboardTab::Worktrees => app.worktree_filter_active = true,
+                DashboardTab::Plugin(_) => {}
             }
             false
         }
@@ -312,6 +314,7 @@ pub fn apply_action(app: &mut App, action: Action) -> bool {
             match app.active_tab {
                 DashboardTab::Agents => app.filter_active = false,
                 DashboardTab::Worktrees => app.worktree_filter_active = false,
+                DashboardTab::Plugin(_) => {}
             }
             false
         }
@@ -328,6 +331,7 @@ pub fn apply_action(app: &mut App, action: Action) -> bool {
                     // Trigger re-fetch to restore full list
                     app.trigger_worktree_refetch();
                 }
+                DashboardTab::Plugin(_) => {}
             }
             false
         }
@@ -342,6 +346,7 @@ pub fn apply_action(app: &mut App, action: Action) -> bool {
                     // Trigger re-fetch to apply filter
                     app.trigger_worktree_refetch();
                 }
+                DashboardTab::Plugin(_) => {}
             }
             false
         }
@@ -356,6 +361,7 @@ pub fn apply_action(app: &mut App, action: Action) -> bool {
                     // Trigger re-fetch to apply filter
                     app.trigger_worktree_refetch();
                 }
+                DashboardTab::Plugin(_) => {}
             }
             false
         }
@@ -629,7 +635,7 @@ fn palette_commands(ctx: Context, app: &App) -> Vec<PaletteCommand> {
                 action: Action::Quit,
             },
             PaletteCommand {
-                label: "Switch to agents",
+                label: "Switch view",
                 key_hint: "Tab",
                 action: Action::SwitchTab,
             },

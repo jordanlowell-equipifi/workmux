@@ -37,7 +37,6 @@ mod settings;
 mod sort;
 pub mod spinner;
 pub mod ui;
-pub use app::DashboardTab;
 
 use anyhow::Result;
 use crossterm::{
@@ -54,12 +53,13 @@ use std::io;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use crate::config::Config;
 use crate::git;
 use crate::github;
 use crate::multiplexer::{create_backend, detect_backend};
 
 use self::actions::apply_action;
-use self::app::{App, AppEvent, ViewMode};
+use self::app::{App, AppEvent, DashboardTab, ViewMode};
 use self::diff_ops::DiffOps;
 use self::keymap::{Context, action_for_key};
 use self::mouse::handle_mouse_event;
@@ -143,7 +143,7 @@ pub fn run(
     cli_preview_size: Option<u8>,
     open_diff: bool,
     session_filter: bool,
-    tab: Option<DashboardTab>,
+    tab: Option<String>,
 ) -> Result<()> {
     let mux = create_backend(detect_backend());
 
@@ -152,6 +152,21 @@ pub fn run(
         println!("No {} server running.", mux.name());
         return Ok(());
     }
+
+    // Resolve --tab before taking over the terminal, so an unknown name is
+    // reported on the normal screen.
+    let config = Config::load(None)?;
+    let plugins = config.dashboard.plugins.as_deref().unwrap_or_default();
+    let initial_tab = match tab
+        .map(|name| DashboardTab::resolve(&name, plugins))
+        .transpose()
+    {
+        Ok(tab) => tab,
+        Err(message) => {
+            eprintln!("{message}");
+            return Ok(());
+        }
+    };
 
     // Setup terminal
     let mut terminal_session = TerminalSession::start()?;
@@ -165,7 +180,7 @@ pub fn run(
     // Create app state before spawning the input thread to avoid a race condition
     // where stray terminal events (e.g. the Enter key used to launch the command)
     // get queued and processed before the app is ready.
-    let mut app = App::new(mux, session_filter, event_tx.clone())?;
+    let mut app = App::new(mux, config, session_filter, event_tx.clone())?;
 
     // CLI preview size overrides config and saved preference if provided
     if let Some(size) = cli_preview_size {
@@ -173,8 +188,8 @@ pub fn run(
     }
 
     // CLI tab override: set initial active tab if specified
-    if let Some(initial_tab) = tab {
-        app.active_tab = initial_tab;
+    if let Some(initial_tab) = initial_tab {
+        app.set_active_tab(initial_tab);
     }
 
     // Open diff view for current worktree if requested

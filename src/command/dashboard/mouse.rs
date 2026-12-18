@@ -138,6 +138,7 @@ fn open_row_context(app: &mut App, target: MouseTarget, column: u16, row: u16) -
             app.select_worktree(index);
             (RowContextKind::Worktree, worktree_context_commands())
         }
+        DashboardTab::Plugin(_) => return false,
     };
     app.last_mouse_row_click = None;
     app.pending_row_context = Some(RowContextMenu {
@@ -250,7 +251,7 @@ fn has_modal(app: &App) -> bool {
 fn activate_target(app: &mut App, target: MouseTarget) -> bool {
     match target {
         MouseTarget::Tab(tab) if tab != app.active_tab => {
-            app.switch_tab();
+            app.set_active_tab(tab);
             false
         }
         MouseTarget::Row(index) => {
@@ -272,6 +273,7 @@ fn activate_target(app: &mut App, target: MouseTarget) -> bool {
                         return apply_action(app, Action::JumpToSelectedWorktree);
                     }
                 }
+                DashboardTab::Plugin(_) => {}
             }
             false
         }
@@ -309,6 +311,7 @@ fn row_id(app: &App, index: usize) -> Option<MouseRowId> {
             .worktrees
             .get(index)
             .map(|worktree| MouseRowId::Worktree(worktree.path.clone())),
+        DashboardTab::Plugin(_) => None,
     }
 }
 
@@ -364,6 +367,7 @@ fn scroll_target(app: &mut App, target: MouseTarget, down: bool) -> bool {
                         app.select_worktree(index);
                     }
                 }
+                DashboardTab::Plugin(_) => {}
             }
             false
         }
@@ -408,14 +412,23 @@ fn dashboard_target_at(app: &App, column: u16, row: u16) -> MouseTarget {
     if row == outer[2].y {
         return dashboard_footer_target(app, column);
     }
+    if row == outer[0].y {
+        let tabs: Vec<_> = app.tabs().collect();
+        let labels: Vec<_> = tabs.iter().map(|tab| app.tab_label(*tab)).collect();
+        if let Some(index) = tab_at(area.x, &labels, column) {
+            return MouseTarget::Tab(tabs[index]);
+        }
+    }
 
     let offset = match app.active_tab {
         DashboardTab::Agents => app.table_state.offset(),
         DashboardTab::Worktrees => app.worktree_table_state.offset(),
+        DashboardTab::Plugin(index) => app.plugins[index].table_state.offset(),
     };
     let count = match app.active_tab {
         DashboardTab::Agents => app.agents.len(),
         DashboardTab::Worktrees => app.worktrees.len(),
+        DashboardTab::Plugin(_) => 0,
     };
     dashboard_surface_target(
         area,
@@ -439,15 +452,6 @@ fn dashboard_surface_target(
 ) -> MouseTarget {
     let (column, row) = position;
     let outer = dashboard_outer_areas(area);
-    if row == outer[0].y {
-        if (area.x + 2..area.x + 8).contains(&column) {
-            return MouseTarget::Tab(DashboardTab::Agents);
-        }
-        if (area.x + 11..area.x + 20).contains(&column) {
-            return MouseTarget::Tab(DashboardTab::Worktrees);
-        }
-    }
-
     let (table_area, preview_area) =
         dashboard_content_areas(outer[1], supports_preview, preview_size, layout);
     if contains(table_area, column, row) {
@@ -465,6 +469,23 @@ fn dashboard_surface_target(
     }
 
     MouseTarget::None
+}
+
+/// Index of the tab label under `column`. Labels start two columns in and
+/// are separated by ` │ `, as the tab header draws them.
+fn tab_at(start: u16, labels: &[&str], column: u16) -> Option<usize> {
+    let mut x = start.saturating_add(2);
+    for (index, label) in labels.iter().enumerate() {
+        if index > 0 {
+            x = x.saturating_add(3);
+        }
+        let end = x.saturating_add(label.width() as u16);
+        if (x..end).contains(&column) {
+            return Some(index);
+        }
+        x = end;
+    }
+    None
 }
 
 fn dashboard_footer_target(app: &App, column: u16) -> MouseTarget {
@@ -508,6 +529,9 @@ fn dashboard_footer_target(app: &App, column: u16) -> MouseTarget {
         DashboardTab::Agents => footer_target_at(footer.x + 2, column, &agent_footer_items(app)),
         DashboardTab::Worktrees => {
             footer_target_at(footer.x + 2, column, &worktree_footer_items(app))
+        }
+        DashboardTab::Plugin(_) => {
+            footer_target_at(footer.x + 2, column, &plugin_footer_items(app))
         }
     }
 }
@@ -641,10 +665,23 @@ fn worktree_footer_items(app: &App) -> Vec<FooterItem> {
         ));
     }
     items.extend([
-        FooterItem::action("Tab Agents", Action::SwitchTab),
+        FooterItem::action(
+            format!("Tab {}", app.tab_label(app.next_tab())),
+            Action::SwitchTab,
+        ),
         FooterItem::action("q Quit", Action::Quit),
     ]);
     items
+}
+
+fn plugin_footer_items(app: &App) -> Vec<FooterItem> {
+    vec![
+        FooterItem::action(
+            format!("Tab {}", app.tab_label(app.next_tab())),
+            Action::SwitchTab,
+        ),
+        FooterItem::action("q Quit", Action::Quit),
+    ]
 }
 
 fn diff_target_at(area: Rect, diff: &super::diff::DiffView, column: u16, row: u16) -> MouseTarget {
@@ -845,15 +882,15 @@ mod tests {
     #[test]
     fn dashboard_tabs_and_visible_rows_are_hit_tested() {
         let area = Rect::new(0, 0, 100, 24);
+        // "  Agents │ Worktrees │ Linear"
+        let labels = ["Agents", "Worktrees", "Linear"];
 
-        assert_eq!(
-            dashboard_surface_target(area, true, 40, DashboardLayout::Stacked, 7, 20, (3, 0)),
-            MouseTarget::Tab(DashboardTab::Agents)
-        );
-        assert_eq!(
-            dashboard_surface_target(area, true, 40, DashboardLayout::Stacked, 7, 20, (12, 0)),
-            MouseTarget::Tab(DashboardTab::Worktrees)
-        );
+        assert_eq!(tab_at(0, &labels, 3), Some(0));
+        assert_eq!(tab_at(0, &labels, 9), None);
+        assert_eq!(tab_at(0, &labels, 12), Some(1));
+        assert_eq!(tab_at(0, &labels, 23), Some(2));
+        assert_eq!(tab_at(0, &labels, 29), None);
+        assert_eq!(tab_at(0, &labels[..2], 23), None);
         assert_eq!(
             dashboard_surface_target(area, true, 40, DashboardLayout::Stacked, 7, 20, (4, 3)),
             MouseTarget::Row(7)

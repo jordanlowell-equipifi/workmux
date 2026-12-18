@@ -13,6 +13,7 @@ pub enum Context {
     DashboardFilter,
     WorktreeNormal,
     WorktreeFilter,
+    PluginNormal,
     DiffNormal,
     Patch,
     Comment,
@@ -26,6 +27,7 @@ pub fn action_for_key(ctx: Context, key: KeyEvent, exit_key: InputExitKey) -> Op
         Context::DashboardFilter => dashboard_filter_key(key),
         Context::WorktreeNormal => worktree_normal_key(key),
         Context::WorktreeFilter => dashboard_filter_key(key),
+        Context::PluginNormal => plugin_normal_key(key),
         Context::DiffNormal => diff_normal_key(key),
         Context::Patch => patch_key(key),
         Context::Comment => comment_key(key),
@@ -120,6 +122,16 @@ fn worktree_normal_key(key: KeyEvent) -> Option<Action> {
         KeyCode::Char(c @ '1'..='9') => {
             Some(Action::WorktreeJumpToIndex((c as u8 - b'1') as usize))
         }
+        _ => None,
+    }
+}
+
+fn plugin_normal_key(key: KeyEvent) -> Option<Action> {
+    match key.code {
+        KeyCode::Char('?') => Some(Action::ShowHelp),
+        KeyCode::Char('q') => Some(Action::Quit),
+        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Some(Action::Quit),
+        KeyCode::Tab => Some(Action::SwitchTab),
         _ => None,
     }
 }
@@ -247,7 +259,7 @@ pub fn help_rows(ctx: Context, exit_key: InputExitKey) -> Vec<(String, &'static 
             ("q", "Quit"),
             ("j/k/C-n/C-p", "Navigate up/down"),
             ("Enter", "Jump to worktree"),
-            ("Tab", "Switch to agents"),
+            ("Tab", "Switch view"),
             ("o", "Open PR in browser"),
             ("O", "Open PR checks in browser"),
             ("a", "Add worktree"),
@@ -262,6 +274,7 @@ pub fn help_rows(ctx: Context, exit_key: InputExitKey) -> Vec<(String, &'static 
             (":", "Command palette"),
             ("1-9", "Quick jump"),
         ],
+        Context::PluginNormal => vec![("?", "Show help"), ("q", "Quit"), ("Tab", "Switch view")],
         Context::DiffNormal => vec![
             ("?", "Show help"),
             ("q/Esc", "Close diff"),
@@ -389,6 +402,7 @@ mod tests {
         assert!(!help_rows(Context::DashboardFilter, InputExitKey::default()).is_empty());
         assert!(!help_rows(Context::WorktreeNormal, InputExitKey::default()).is_empty());
         assert!(!help_rows(Context::WorktreeFilter, InputExitKey::default()).is_empty());
+        assert!(!help_rows(Context::PluginNormal, InputExitKey::default()).is_empty());
         assert!(!help_rows(Context::DiffNormal, InputExitKey::default()).is_empty());
         assert!(!help_rows(Context::Patch, InputExitKey::default()).is_empty());
         assert!(!help_rows(Context::Comment, InputExitKey::default()).is_empty());
@@ -402,6 +416,7 @@ mod tests {
             Context::DashboardFilter,
             Context::WorktreeNormal,
             Context::WorktreeFilter,
+            Context::PluginNormal,
             Context::DiffNormal,
             Context::Patch,
             Context::Comment,
@@ -423,7 +438,11 @@ mod tests {
         let q = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);
         let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
 
-        for ctx in [Context::DashboardNormal, Context::WorktreeNormal] {
+        for ctx in [
+            Context::DashboardNormal,
+            Context::WorktreeNormal,
+            Context::PluginNormal,
+        ] {
             for key in [q, ctrl_c] {
                 assert_eq!(
                     action_for_key(ctx, key, InputExitKey::default()),
@@ -441,6 +460,7 @@ mod tests {
         for (ctx, expected) in [
             (Context::DashboardNormal, None),
             (Context::WorktreeNormal, None),
+            (Context::PluginNormal, None),
             (Context::DashboardInput, Some(Action::ExitInputMode)),
             (Context::DashboardFilter, Some(Action::ClearFilter)),
             (Context::WorktreeFilter, Some(Action::ClearFilter)),

@@ -234,14 +234,15 @@ impl App {
         self.last_worktree_fetch = std::time::Instant::now() - Duration::from_secs(60);
     }
 
-    /// Switch between Agents and Worktrees tabs
+    /// Move to the next tab (Agents, Worktrees, then each plugin)
     pub fn switch_tab(&mut self) {
-        self.active_tab = match self.active_tab {
-            DashboardTab::Agents => DashboardTab::Worktrees,
-            DashboardTab::Worktrees => DashboardTab::Agents,
-        };
-        if self.active_tab == DashboardTab::Worktrees {
-            // Trigger immediate fetch on switch
+        self.set_active_tab(self.next_tab());
+    }
+
+    /// Show `tab`, fetching its data immediately
+    pub fn set_active_tab(&mut self, tab: DashboardTab) {
+        self.active_tab = tab;
+        if tab == DashboardTab::Worktrees {
             self.last_worktree_fetch = std::time::Instant::now();
             self.spawn_worktree_fetch();
         }
@@ -420,6 +421,7 @@ impl App {
                     .find(|w| w.path == *agent_path)
                     .cloned()
             }
+            DashboardTab::Plugin(_) => return,
         };
 
         let Some(worktree) = worktree else {
@@ -849,6 +851,7 @@ impl App {
                 let base = git::get_branch_base_in(&branch, Some(&path)).ok();
                 (path, branch, base)
             }
+            DashboardTab::Plugin(_) => return,
         };
 
         // List local branches, excluding the worktree's own branch

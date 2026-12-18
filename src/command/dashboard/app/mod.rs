@@ -4,10 +4,12 @@ mod agents;
 mod appearance;
 mod background;
 mod events;
+mod plugins;
 mod preview;
 mod types;
 mod worktrees;
 
+pub use plugins::PluginState;
 pub use types::*;
 
 use anyhow::Result;
@@ -126,8 +128,10 @@ pub struct App {
     pub filter_text: String,
     /// Pane ID awaiting kill confirmation (set when pressing x on a working agent)
     pub pending_kill_pane_id: Option<String>,
-    /// Which tab is active (Agents or Worktrees)
+    /// Which tab is active
     pub active_tab: DashboardTab,
+    /// Plugin tabs from `dashboard.plugins`, indexed by `DashboardTab::Plugin`.
+    pub plugins: Vec<PluginState>,
     /// Full worktree list from background fetch (baseline for filtering/sorting)
     all_worktrees: Vec<WorktreeInfo>,
     /// Filtered and sorted worktree list for display
@@ -187,11 +191,10 @@ pub struct App {
 impl App {
     pub fn new(
         mux: Arc<dyn Multiplexer>,
+        config: Config,
         cli_session_filter: bool,
         event_tx: mpsc::Sender<AppEvent>,
     ) -> Result<Self> {
-        let config = Config::load(None)?;
-
         // Fetch one live pane snapshot up front so backends that derive the
         // active pane, launch session, and reconciled agents from the same
         // query avoid repeating it during startup.
@@ -249,6 +252,14 @@ impl App {
         // One feature tip at a time: the remote tip waits for the sidebar tip.
         let show_sidebar_tip = crate::tips::should_show_sidebar_tip();
         let show_remote_tip = !show_sidebar_tip && should_show_remote_tip(mux.as_ref(), &config);
+        let plugins = config
+            .dashboard
+            .plugins
+            .iter()
+            .flatten()
+            .cloned()
+            .map(PluginState::new)
+            .collect();
 
         let mut app = Self {
             terminal_area: Rect::default(),
@@ -301,6 +312,7 @@ impl App {
             filter_text: String::new(),
             pending_kill_pane_id: None,
             active_tab: DashboardTab::Agents,
+            plugins,
             all_worktrees: Vec::new(),
             worktrees: Vec::new(),
             worktree_table_state: TableState::default(),
@@ -480,6 +492,25 @@ impl App {
         self.apply_filters();
     }
 
+    /// Tabs in header order.
+    pub fn tabs(&self) -> impl Iterator<Item = DashboardTab> {
+        DashboardTab::all(self.plugins.len())
+    }
+
+    /// The tab the Tab key moves to.
+    pub fn next_tab(&self) -> DashboardTab {
+        self.active_tab.next(self.plugins.len())
+    }
+
+    /// Label of a tab in the header and footer.
+    pub fn tab_label(&self, tab: DashboardTab) -> &str {
+        match tab {
+            DashboardTab::Agents => "Agents",
+            DashboardTab::Worktrees => "Worktrees",
+            DashboardTab::Plugin(index) => &self.plugins[index].config.name,
+        }
+    }
+
     pub(crate) fn keymap_context(&self) -> Context {
         match &self.view_mode {
             ViewMode::Dashboard => match self.active_tab {
@@ -499,6 +530,7 @@ impl App {
                         Context::WorktreeNormal
                     }
                 }
+                DashboardTab::Plugin(_) => Context::PluginNormal,
             },
             ViewMode::Diff(diff) => {
                 if diff.patch_mode {
