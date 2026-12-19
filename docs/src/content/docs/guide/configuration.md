@@ -65,6 +65,12 @@ panes:
   - command: <agent> # Start the configured agent (e.g., claude)
     focus: true
   - split: horizontal # Second pane with default shell
+
+# Extra dashboard tabs filled by a shell command (global only)
+dashboard:
+  plugins:
+    - name: Linear
+      command: ~/.config/workmux/plugins/linear-issues.sh
 ```
 
 ## Project configuration example

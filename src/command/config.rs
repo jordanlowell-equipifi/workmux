@@ -97,6 +97,13 @@ const DEFAULT_GLOBAL_CONFIG: &str = r#"# workmux global configuration
 #
 # sandbox:
 #   host_commands: ["just", "cargo"]
+#
+# Extra dashboard tabs filled by a shell command's JSON (global only):
+# https://workmux.dev/guide/dashboard/configuration/#plugin-tabs
+# dashboard:
+#   plugins:
+#     - name: Linear
+#       command: ~/.config/workmux/plugins/linear-issues.sh
 "#;
 
 #[cfg(test)]
