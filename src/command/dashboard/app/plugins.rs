@@ -32,9 +32,10 @@ pub struct PluginRow {
 /// Runtime state of one plugin tab.
 pub struct PluginState {
     pub config: PluginConfig,
-    /// Latest run: the parsed output or why it failed. `None` before the
-    /// first run finishes.
-    pub result: Option<Result<PluginOutput, String>>,
+    /// Output of the latest successful run. A failed run keeps it.
+    pub output: Option<PluginOutput>,
+    /// Why the latest run failed. A successful run clears it.
+    pub error: Option<String>,
     pub table_state: TableState,
     /// Start of the latest run. `None` means a run is due now.
     last_fetch: Option<Instant>,
@@ -46,7 +47,8 @@ impl PluginState {
     pub fn new(config: PluginConfig) -> Self {
         Self {
             config,
-            result: None,
+            output: None,
+            error: None,
             table_state: TableState::default(),
             last_fetch: None,
             fetching: false,
@@ -55,10 +57,7 @@ impl PluginState {
 
     /// Rows of the latest successful run.
     pub fn rows(&self) -> &[PluginRow] {
-        match &self.result {
-            Some(Ok(output)) => &output.rows,
-            _ => &[],
-        }
+        self.output.as_ref().map_or(&[], |output| &output.rows)
     }
 
     pub fn selected_row(&self) -> Option<&PluginRow> {
@@ -95,7 +94,13 @@ impl PluginState {
 
     fn finish_fetch(&mut self, result: Result<PluginOutput, String>) {
         self.fetching = false;
-        self.result = Some(result);
+        match result {
+            Ok(output) => {
+                self.output = Some(output);
+                self.error = None;
+            }
+            Err(error) => self.error = Some(error),
+        }
         // Rows carry no identity, so keep the cursor's position, clamped.
         let count = self.rows().len();
         let selected = match self.table_state.selected() {
@@ -390,8 +395,15 @@ mod tests {
         plugin.table_state.select(Some(2));
         plugin.finish_fetch(Ok(output(2)));
         assert_eq!(plugin.table_state.selected(), Some(1));
+        // A failed refresh keeps the rows and the cursor, and reports why.
         plugin.finish_fetch(Err("timed out after 15s".into()));
+        assert_eq!(plugin.rows().len(), 2);
+        assert_eq!(plugin.table_state.selected(), Some(1));
+        assert_eq!(plugin.error.as_deref(), Some("timed out after 15s"));
+        plugin.finish_fetch(Ok(output(1)));
+        assert_eq!(plugin.error, None);
+        assert_eq!(plugin.table_state.selected(), Some(0));
+        plugin.finish_fetch(Ok(output(0)));
         assert_eq!(plugin.table_state.selected(), None);
-        assert!(plugin.rows().is_empty());
     }
 }

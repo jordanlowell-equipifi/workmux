@@ -2,8 +2,8 @@
 
 use ratatui::{
     Frame,
-    layout::{Constraint, Rect},
-    style::Style,
+    layout::{Constraint, Layout, Rect},
+    style::{Color, Style},
     text::{Line, Span, Text},
     widgets::{Cell, Paragraph, Row, Table, Wrap},
 };
@@ -13,15 +13,27 @@ use super::super::app::{App, PluginOutput};
 use super::format;
 use super::theme::ThemePalette;
 
-/// Render the open plugin's rows, or why there are none to show.
+/// Render the open plugin's rows, or why there are none to show. When a
+/// refresh fails, the last rows stay under a line with the error.
 pub fn render_plugin_table(f: &mut Frame, app: &mut App, area: Rect, index: usize) {
     let palette = &app.palette;
     let plugin = &mut app.plugins[index];
-    match &plugin.result {
-        Some(Ok(output)) if !output.rows.is_empty() => {
+    let error = plugin.error.as_deref();
+    match &plugin.output {
+        Some(output) if !output.rows.is_empty() => {
+            let area = match error {
+                Some(error) => {
+                    let [line, rest] =
+                        Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
+                    let message = format!("Refresh failed: {error}");
+                    f.render_widget(status_line(message, palette.danger), line);
+                    rest
+                }
+                None => area,
+            };
             f.render_stateful_widget(plugin_table(output, palette), area, &mut plugin.table_state);
         }
-        result => f.render_widget(plugin_status(result.as_ref(), palette), area),
+        output => f.render_widget(plugin_status(output.as_ref(), error, palette), area),
     }
 }
 
@@ -47,19 +59,23 @@ pub fn render_plugin_preview(f: &mut Frame, app: &App, area: Rect, index: usize)
 
 /// Placeholder for a plugin with no rows to show.
 fn plugin_status<'a>(
-    result: Option<&Result<PluginOutput, String>>,
+    output: Option<&PluginOutput>,
+    error: Option<&str>,
     palette: &ThemePalette,
 ) -> Paragraph<'a> {
-    let (message, color) = match result {
-        None => ("Loading…".to_string(), palette.dimmed),
-        Some(Err(error)) => (format!("Plugin failed: {error}"), palette.danger),
-        Some(Ok(_)) => ("No rows".to_string(), palette.dimmed),
+    let (message, color) = match (error, output) {
+        (Some(error), _) => (format!("Plugin failed: {error}"), palette.danger),
+        (None, None) => ("Loading…".to_string(), palette.dimmed),
+        (None, Some(_)) => ("No rows".to_string(), palette.dimmed),
     };
+    status_line(message, color).wrap(Wrap { trim: false })
+}
+
+fn status_line<'a>(message: String, color: Color) -> Paragraph<'a> {
     Paragraph::new(Line::from(Span::styled(
         format!("  {message}"),
         Style::default().fg(color),
     )))
-    .wrap(Wrap { trim: false })
 }
 
 /// Columns size to their widest cell, and the last one takes the rest.
@@ -151,21 +167,21 @@ mod tests {
     #[test]
     fn loading_failure_and_empty_states_are_shown_in_place_of_rows() {
         let palette = palette();
-        let render = |result: Option<Result<PluginOutput, String>>| {
-            lines(50, 1, |f| {
-                f.render_widget(plugin_status(result.as_ref(), &palette), f.area())
-            })
-            .remove(0)
-        };
         let empty = PluginOutput {
             columns: vec!["Title".into()],
             rows: Vec::new(),
         };
-        assert_eq!(render(None), "  Loading…");
+        let render = |output: Option<&PluginOutput>, error| {
+            lines(50, 1, |f| {
+                f.render_widget(plugin_status(output, error, &palette), f.area())
+            })
+            .remove(0)
+        };
+        assert_eq!(render(None, None), "  Loading…");
         assert_eq!(
-            render(Some(Err("timed out after 15s".into()))),
+            render(None, Some("timed out after 15s")),
             "  Plugin failed: timed out after 15s"
         );
-        assert_eq!(render(Some(Ok(empty))), "  No rows");
+        assert_eq!(render(Some(&empty), None), "  No rows");
     }
 }
