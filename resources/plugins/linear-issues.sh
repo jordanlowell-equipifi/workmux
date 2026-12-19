@@ -7,9 +7,13 @@
 #
 # Setup:
 #   1. Create a personal API key in Linear (Settings > Security & access).
-#   2. Export LINEAR_API_KEY, or write the key to
-#      ~/.config/workmux/linear-api-key. A dashboard opened in a tmux popup
-#      gets the tmux server's environment, not your shell's.
+#   2. Give the script the key one of three ways, checked in this order:
+#        - Export LINEAR_API_KEY.
+#        - Export LINEAR_API_KEY as an op:// reference (e.g.
+#          "op://Private/Linear/credential"); the 1Password CLI resolves it.
+#        - Write the raw key to ~/.config/workmux/linear-api-key.
+#      A dashboard opened in a tmux popup gets the tmux server's environment,
+#      not your shell's.
 #   3. Copy this script, make it executable, and add it to
 #      ~/.config/workmux/config.yaml:
 #
@@ -18,15 +22,24 @@
 #            - name: Linear
 #              command: ~/.config/workmux/plugins/linear-issues.sh
 #
-# Requires curl and jq.
+# Requires curl and jq. Requires the op CLI, signed in, only if you use an
+# op:// reference.
 set -eu
 
 key_file=${LINEAR_API_KEY_FILE:-$HOME/.config/workmux/linear-api-key}
 key=${LINEAR_API_KEY:-$(cat "$key_file" 2>/dev/null || true)}
 if [ -z "$key" ]; then
-  echo "set LINEAR_API_KEY or write the key to $key_file" >&2
+  echo "set LINEAR_API_KEY (plain or an op:// reference), or write the key to $key_file" >&2
   exit 1
 fi
+case "$key" in
+op://*)
+  key=$(op read "$key") || {
+    echo "op read failed for $key -- is the op CLI installed and signed in?" >&2
+    exit 1
+  }
+  ;;
+esac
 
 query='query {
   viewer {

@@ -181,7 +181,7 @@ The command inherits the dashboard's environment. A dashboard opened in a tmux p
 
 ### Example: Linear issues
 
-[`linear-issues.sh`](https://github.com/raine/workmux/blob/main/resources/plugins/linear-issues.sh) lists the open Linear issues assigned to you. The preview shows an issue's description, and `Enter` runs `workmux add` with the branch name Linear suggests for it. The script needs `curl`, `jq`, and a Linear personal API key in `LINEAR_API_KEY` or `~/.config/workmux/linear-api-key`.
+[`linear-issues.sh`](https://github.com/raine/workmux/blob/main/resources/plugins/linear-issues.sh) lists the open Linear issues assigned to you. The preview shows an issue's description, and `Enter` runs `workmux add` with the branch name Linear suggests for it. The script needs `curl`, `jq`, and a Linear personal API key in `LINEAR_API_KEY` (plain, or an `op://` reference resolved via the 1Password CLI) or `~/.config/workmux/linear-api-key`.
 
 ## Layout
 
