@@ -48,7 +48,7 @@ query='query {
       orderBy: updatedAt
       filter: { state: { type: { nin: ["completed", "canceled"] } } }
     ) {
-      nodes { identifier title url description gitBranchName state { name } }
+      nodes { identifier title url description branchName state { name } }
     }
   }
 }'
@@ -69,6 +69,6 @@ printf '%s\n' "$response" | jq '
         cells: [.identifier, .title, .state.name],
         preview: "\(.title)\n\(.url)\n\n\(.description // "No description.")",
         # @sh quotes the branch name: it is external data run through sh -c.
-        on_enter: "workmux add \(.gitBranchName | @sh)"
+        on_enter: "workmux add \(.branchName | @sh)"
       }]
     }'
